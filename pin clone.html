@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pinterest Clone</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #f8f8f8;
+    }
+    header {
+      background: #e60023;
+      color: white;
+      padding: 1rem;
+      text-align: center;
+      font-size: 1.5rem;
+      animation: fadeIn 0.6s ease;
+    }
+    .auth, .upload, .gallery {
+      padding: 1rem;
+      animation: fadeIn 0.5s ease;
+    }
+    .auth input, .auth button {
+      display: block;
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 10px;
+      font-size: 1rem;
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+    }
+    .gallery-item {
+      background: white;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.3s;
+    }
+    .gallery-item:hover { transform: scale(1.02); }
+    .gallery-item img, .gallery-item video {
+      width: 100%;
+      display: block;
+    }
+    .upload-btn {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #e60023;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 60px;
+      height: 60px;
+      font-size: 2rem;
+      line-height: 60px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      z-index: 999;
+      animation: popIn 0.5s ease;
+    }
+    input[type="file"] { display: none; }
+
+    .modal {
+      position: fixed;
+      display: none;
+      z-index: 999;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.8);
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-content {
+      max-width: 90%;
+      max-height: 90%;
+      position: relative;
+      background: #fff;
+      border-radius: 10px;
+      padding: 15px;
+      box-sizing: border-box;
+    }
+    .modal-content img, .modal-content video {
+      width: 100%;
+      border-radius: 10px;
+      max-height: 70vh;
+      object-fit: contain;
+    }
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 10px;
+    }
+    .actions button {
+      background: white;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 1rem;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      transition: transform 0.2s;
+      user-select: none;
+    }
+    .actions button:active { transform: scale(0.95); }
+
+    @keyframes fadeIn {
+      from {opacity: 0;}
+      to {opacity: 1;}
+    }
+    @keyframes popIn {
+      from { transform: scale(0.8); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<header>Pinterest Clone</header>
+
+<div class="auth" id="authSection">
+  <input type="text" id="username" placeholder="Username" autocomplete="off" />
+  <input type="password" id="password" placeholder="Password" autocomplete="off" />
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<div class="upload" style="display:none;">
+  <input type="file" id="fileInput" accept="image/*,video/*" multiple />
+</div>
+
+<section class="gallery" id="gallery" style="display:none;"></section>
+
+<button class="upload-btn" onclick="triggerUpload()" style="display:none;">+</button>
+
+<div class="modal" id="modal" onclick="closeModal(event)">
+  <div class="modal-content" id="modalContent"></div>
+</div>
+
+<script>
+  let currentUser = null;
+
+  const authSection = document.getElementById('authSection');
+  const gallery = document.getElementById('gallery');
+  const uploadBtn = document.querySelector('.upload-btn');
+  const modal = document.getElementById('modal');
+  const modalContent = document.getElementById('modalContent');
+
+  // Load logged in user on start
+  window.onload = () => {
+    const savedUser = localStorage.getItem('loggedInUser');
+    if (savedUser) {
+      currentUser = savedUser;
+      showApp();
+    }
+  };
+
+  function register() {
+    const u = document.getElementById('username').value.trim();
+    const p = document.getElementById('password').value.trim();
+    if (!u || !p) return alert('Isi username dan password');
+    let users = JSON.parse(localStorage.getItem('users') || '{}');
+    if (users[u]) return alert('Username sudah ada!');
+    users[u] = p;
+    localStorage.setItem('users', JSON.stringify(users));
+    alert('Registrasi berhasil! Silahkan login.');
+  }
+
+  function login() {
+    const u = document.getElementById('username').value.trim();
+    const p = document.getElementById('password').value.trim();
+    const users = JSON.parse(localStorage.getItem('users') || '{}');
+    if (users[u] !== p) return alert('Username atau password salah!');
+    currentUser = u;
+    localStorage.setItem('loggedInUser', u);
+    showApp();
+  }
+
+  function showApp() {
+    authSection.style.display = 'none';
+    gallery.style.display = 'grid';
+    uploadBtn.style.display = 'block';
+    document.querySelector('.upload').style.display = 'block';
+    loadMedia();
+  }
+
+  function triggerUpload() {
+    document.getElementById('fileInput').click();
+  }
+
+  document.getElementById('fileInput').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
+    const mediaList = JSON.parse(localStorage.getItem('mediaGallery') || '[]');
+
+    let loadedCount = 0;
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const type = file.type.startsWith('image/') ? 'img' : 'video';
+        mediaList.unshift({
+          type,
+          src: ev.target.result,
+          owner: currentUser,
+          likes: 0,
+          comments: []
+        });
+        loadedCount++;
+        if (loadedCount === files.length) {
+          localStorage.setItem('mediaGallery', JSON.stringify(mediaList));
+          loadMedia();
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    e.target.value = "";
+  });
+
+  function loadMedia() {
+    gallery.innerHTML = '';
+    const mediaList = JSON.parse(localStorage.getItem('mediaGallery') || '[]');
+    mediaList.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'gallery-item';
+
+      let mediaEl;
+      if (item.type === 'img') {
+        mediaEl = document.createElement('img');
+        mediaEl.src = item.src;
+      } else {
+        mediaEl = document.createElement('video');
+        mediaEl.src = item.src;
+        mediaEl.muted = true;
+        mediaEl.loop = true;
+        mediaEl.autoplay = true;
+      }
+
+      mediaEl.style.cursor = 'pointer';
+      mediaEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal(item);
+      });
+
+      div.appendChild(mediaEl);
+      gallery.appendChild(div);
+    });
+  }
+
+  function openModal(item) {
+    modalContent.innerHTML = '';
+
+    let mediaEl;
+    if (item.type === 'img') {
+      mediaEl = document.createElement('img');
+      mediaEl.src = item.src;
+    } else {
+      mediaEl = document.createElement('video');
+      mediaEl.src = item.src;
+      mediaEl.controls = true;
+      mediaEl.autoplay = true;
+    }
+    modalContent.appendChild(mediaEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+
+    // Like button with animation
+    const likeBtn = document.createElement('button');
+    likeBtn.innerText = `❤️ ${item.likes || 0}`;
+    likeBtn.onclick = (e) => {
+      e.stopPropagation();
+      item.likes = (item.likes || 0) + 1;
+      updateMedia(item);
+      likeBtn.innerText = `❤️ ${item.likes}`;
+      likeBtn.style.transform = 'scale(1.3)';
+      setTimeout(() => (likeBtn.style.transform = 'scale(1)'), 300);
+    };
+    actions.appendChild(likeBtn);
+
+    // Comment button
+    const commentBtn = document.createElement('button');
+    commentBtn.innerText = '💬';
+    commentBtn.onclick = (e) => {
+      e.stopPropagation();
+      const comment = prompt('Tulis komentar:');
+      if (comment) {
+        if (!item.comments) item.comments = [];
+        item.comments.push({ user: currentUser, text: comment });
+        updateMedia(item);
+        alert('Komentar disimpan!');
+      }
+    };
+    actions.appendChild(commentBtn);
+
+    // Delete button only if owner is currentUser
+    if (item.owner === currentUser) {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.innerText = '🗑️';
+      deleteBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (confirm('Yakin ingin menghapus?')) {
+          let mediaList = JSON.parse(localStorage.getItem('mediaGallery') || '[]');
+          mediaList = mediaList.filter(m => m.src !== item.src);
+          localStorage.setItem('mediaGallery', JSON.stringify(mediaList));
+          closeModal();
+          loadMedia();
+        }
+      };
+      actions.appendChild(deleteBtn);
+    }
+
+    modalContent.appendChild(actions);
+    modal.style.display = 'flex';
+  }
+
+  function updateMedia(updatedItem) {
+    let mediaList = JSON.parse(localStorage.getItem('mediaGallery') || '[]');
+    mediaList = mediaList.map(item => (item.src === updatedItem.src ? updatedItem : item));
+    localStorage.setItem('mediaGallery', JSON.stringify(mediaList));
+  }
+
+  function closeModal(e) {
+    // Close modal only if clicked outside modal-content
+    if (!e || e.target === modal) {
+      modal.style.display = 'none';
+      modalContent.innerHTML = '';
+    }
+  }
+</script>
+
+</body>
+</html>
